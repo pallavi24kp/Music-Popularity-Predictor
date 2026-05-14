@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>AudioPredict – Music Popularity Predictor</title>
+<meta name="description" content="Predict Spotify song popularity using a stacking ML ensemble."/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet"/>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#f5f7fa;--surface:#ffffff;--surface2:#f0f2f5;--surface3:#e8eaed;
+  --border:#dde1e7;--primary:#1a7a3c;--primary-light:#22a050;--accent:#1a6bbf;
+  --text:#1a1d23;--text2:#5f6672;--error:#c0392b;--warn:#b7860b;
+  --radius:12px;--shadow:0 2px 12px rgba(0,0,0,.07);
+}
+body{font-family:'Inter',sans-serif;background:var(--bg);color:var(--text);min-height:100vh}
+.mono{font-family:'JetBrains Mono',monospace}
+
+/* HEADER */
+header{position:sticky;top:0;z-index:100;background:rgba(255,255,255,.95);backdrop-filter:blur(10px);border-bottom:1px solid var(--border);box-shadow:0 1px 4px rgba(0,0,0,.06)}
+.hdr{max-width:1200px;margin:auto;padding:0 32px;height:60px;display:flex;align-items:center;justify-content:space-between}
+.logo{font-size:1.1rem;font-weight:700;color:var(--primary);display:flex;align-items:center;gap:8px;text-decoration:none}
+nav a{margin-left:4px;padding:6px 14px;border-radius:8px;text-decoration:none;color:var(--text2);font-size:.88rem;font-weight:500;transition:.18s}
+nav a:hover{color:var(--text);background:var(--surface2)}
+nav a.active{color:var(--primary);background:rgba(26,122,60,.1);font-weight:600}
+
+/* PAGES */
+.page{display:none;max-width:1200px;margin:auto;padding:36px 32px}
+.page.active{display:block}
+
+/* CARDS */
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:28px;box-shadow:var(--shadow)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+
+/* FORM */
+label.lbl{display:block;font-size:.75rem;color:var(--text2);margin-bottom:5px;font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+select,input[type=number]{width:100%;padding:9px 12px;border:1.5px solid var(--border);border-radius:8px;background:var(--surface2);color:var(--text);font-family:inherit;font-size:.9rem;margin-bottom:16px;outline:none;transition:.18s}
+select:focus,input[type=number]:focus{border-color:var(--primary);box-shadow:0 0 0 3px rgba(26,122,60,.1)}
+
+/* SLIDERS */
+.sg{margin-bottom:18px}
+.sl-head{display:flex;justify-content:space-between;margin-bottom:6px;font-size:.82rem;color:var(--text2)}
+.sl-val{font-family:'JetBrains Mono',monospace;background:var(--surface3);padding:1px 8px;border-radius:4px;color:var(--primary);font-size:.78rem;font-weight:600}
+input[type=range]{width:100%;-webkit-appearance:none;appearance:none;background:transparent;cursor:pointer;height:18px}
+input[type=range]::-webkit-slider-runnable-track{background:var(--surface3);height:5px;border-radius:99px;border:1px solid var(--border)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;margin-top:-6px;background:var(--primary);height:17px;width:17px;border-radius:50%;box-shadow:0 1px 4px rgba(26,122,60,.4);transition:.15s}
+input[type=range]:hover::-webkit-slider-thumb{transform:scale(1.15)}
+
+/* BUTTONS */
+.btn{display:inline-flex;align-items:center;gap:8px;padding:11px 26px;border:none;border-radius:99px;font-weight:600;font-size:.92rem;cursor:pointer;transition:.18s;font-family:inherit}
+.btn:active{transform:scale(.97)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn-green{background:var(--primary);color:#fff;box-shadow:0 2px 8px rgba(26,122,60,.3)}
+.btn-green:hover{background:var(--primary-light);box-shadow:0 4px 14px rgba(26,122,60,.35)}
+.btn-outline{background:transparent;border:1.5px solid var(--border);color:var(--text2)}
+.btn-outline:hover{border-color:var(--primary);color:var(--primary)}
+
+/* STATUS */
+#status-bar{display:none;padding:10px 18px;border-radius:8px;font-size:.88rem;margin-bottom:20px}
+.s-load{background:#e8f4fd;color:#1a6bbf;border:1px solid #bee3f8}
+.s-err{background:#fdecea;color:var(--error);border:1px solid #f5c6c2}
+
+/* GAUGE */
+.gauge-wrap{text-align:center;padding:20px 0}
+.gauge-num{font-size:4rem;font-weight:700;font-family:'JetBrains Mono',monospace;color:var(--primary);line-height:1}
+.gauge-sub{font-size:.82rem;color:var(--text2);margin:4px 0 14px}
+.bar-bg{height:10px;background:var(--surface3);border-radius:99px;overflow:hidden;margin-bottom:10px;border:1px solid var(--border)}
+.bar-fill{height:100%;background:linear-gradient(90deg,#22a050,#1a7a3c);border-radius:99px;transition:width .7s cubic-bezier(.4,0,.2,1)}
+.badge{display:inline-block;padding:3px 14px;border-radius:99px;font-size:.75rem;font-weight:600}
+.b-high{background:#d4edda;color:#155724;border:1px solid #b8ddc4}
+.b-mid{background:#fff3cd;color:#856404;border:1px solid #f0dc82}
+.b-low{background:#fde8e8;color:var(--error);border:1px solid #f5c6c2}
+
+/* MODEL ROWS */
+.mrow{margin-bottom:16px}
+.mrow-head{display:flex;justify-content:space-between;font-size:.85rem;margin-bottom:5px;font-weight:500}
+.mrow-head span:last-child{color:var(--primary);font-family:'JetBrains Mono',monospace;font-weight:700}
+
+/* ACCURACY */
+.acc-card{background:var(--surface2);border:1.5px solid var(--border);border-radius:var(--radius);padding:22px;text-align:center;transition:.2s}
+.acc-card:hover{border-color:var(--primary);box-shadow:0 4px 16px rgba(26,122,60,.1)}
+.acc-r2{font-size:2.2rem;font-weight:700;font-family:'JetBrains Mono',monospace}
+.acc-name{font-size:.88rem;font-weight:600;margin:8px 0 6px;color:var(--text)}
+.acc-sub{font-size:.75rem;color:var(--text2)}
+.acc-table{width:100%;border-collapse:collapse;font-size:.88rem;margin-top:16px}
+.acc-table th{padding:10px 14px;text-align:left;color:var(--text2);font-weight:600;border-bottom:2px solid var(--border);font-size:.76rem;text-transform:uppercase;letter-spacing:.04em}
+.acc-table td{padding:12px 14px;border-bottom:1px solid var(--border)}
+.acc-table tr:last-child td{border-bottom:none}
+.acc-table tr:hover td{background:var(--surface2)}
+.pill{display:inline-block;padding:2px 8px;border-radius:99px;font-size:.72rem;font-weight:600}
+.pill-best{background:#d4edda;color:#155724}
+.pill-good{background:#dbeafe;color:#1a6bbf}
+
+/* HISTORY */
+.hist-item{display:flex;align-items:center;justify-content:space-between;padding:14px 20px;background:var(--surface);border:1.5px solid var(--border);border-radius:var(--radius);margin-bottom:10px;transition:.18s;box-shadow:var(--shadow)}
+.hist-item:hover{border-color:var(--primary);box-shadow:0 4px 14px rgba(26,122,60,.1)}
+.hist-score{font-size:1.5rem;font-weight:700;font-family:'JetBrains Mono',monospace;color:var(--primary)}
+.hist-meta{font-size:.78rem;color:var(--text2);margin-top:2px}
+
+.sec-title{font-size:1.8rem;font-weight:700;margin-bottom:6px}
+.sec-sub{color:var(--text2);font-size:.92rem;margin-bottom:28px}
+.section-card-title{font-size:.88rem;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:.05em;margin-bottom:16px}
+
+@media(max-width:768px){
+  .hdr{padding:0 16px}.page{padding:24px 16px}
+  .grid2,.grid4{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="hdr">
+    <a class="logo" href="#" onclick="nav('predict')">
+      🎵 AudioPredict
+    </a>
+    <nav>
+      <a href="#" id="nav-predict" class="active" onclick="nav('predict')">Predict</a>
+      <a href="#" id="nav-models" onclick="nav('models')">Model Accuracy</a>
+      <a href="#" id="nav-history" onclick="nav('history')">History</a>
+    </nav>
+  </div>
+</header>
+
+<!-- PREDICT PAGE -->
+<div id="page-predict" class="page active">
+  <h1 class="sec-title">Popularity Predictor</h1>
+  <p class="sec-sub">Adjust the audio features below and run the ML ensemble to forecast a song's popularity score (0–100).</p>
+  <div id="status-bar"></div>
+  <div class="grid2">
+
+    <!-- Inputs -->
+    <div class="card">
+      <div class="section-card-title">🎚 Audio Features</div>
+
+      <label class="lbl">Genre</label>
+      <select id="f-genre">
+        <option>Pop</option><option>Rock</option><option>Hip-Hop</option>
+        <option>Electronic</option><option>Jazz</option><option>Classical</option>
+        <option>R&amp;B</option><option>Country</option><option>Indie</option>
+        <option>Alternative</option><option>Dance</option><option>Reggae</option>
+        <option>Metal</option><option>Soul</option><option>Folk</option>
+        <option>Anime</option><option>Children's Music</option><option>Comedy</option>
+        <option>Movie</option><option>Soundtrack</option>
+      </select>
+
+      <label class="lbl">Key</label>
+      <select id="f-key">
+        <option>C</option><option>C#</option><option>D</option><option>D#</option>
+        <option>E</option><option>F</option><option>F#</option><option>G</option>
+        <option>G#</option><option>A</option><option>A#</option><option>B</option>
+      </select>
+
+      <label class="lbl">Mode</label>
+      <select id="f-mode"><option>Major</option><option>Minor</option></select>
+
+      <label class="lbl">Time Signature</label>
+      <select id="f-time_signature">
+        <option>3/4</option><option selected>4/4</option>
+        <option>5/4</option><option>1/4</option><option>0/4</option>
+      </select>
+
+      <div id="sliders"></div>
+    </div>
+
+    <!-- Result panel -->
+    <div style="display:flex;flex-direction:column;gap:20px">
+      <div class="card" style="background:linear-gradient(135deg,#edfaf2,#f5fff8);border-color:rgba(26,122,60,.25)">
+        <div style="font-size:1rem;font-weight:600;margin-bottom:6px;color:var(--primary)">Run Prediction Engine</div>
+        <p style="color:var(--text2);font-size:.87rem;margin-bottom:20px">Combines Decision Tree, Gradient Boosting &amp; XGBoost via a stacking meta-learner.</p>
+        <button class="btn btn-green" id="predict-btn" style="width:100%;justify-content:center" onclick="runPrediction()">
+          ▶&nbsp; Predict Popularity
+        </button>
+      </div>
+
+      <div class="card" id="result-card" style="display:none">
+        <div class="section-card-title">📊 Ensemble Result</div>
+        <div class="gauge-wrap">
+          <div class="gauge-num" id="res-num">–</div>
+          <div class="gauge-sub">out of 100</div>
+          <div class="bar-bg"><div class="bar-fill" id="res-bar" style="width:0%"></div></div>
+          <span class="badge" id="res-badge"></span>
+        </div>
+        <div style="margin-top:20px;border-top:1px solid var(--border);padding-top:20px">
+          <div style="font-size:.78rem;color:var(--text2);margin-bottom:12px;font-weight:600;text-transform:uppercase;letter-spacing:.04em">Individual Models</div>
+          <div id="model-rows"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- MODEL ACCURACY PAGE -->
+<div id="page-models" class="page">
+  <h1 class="sec-title">Model Accuracy</h1>
+  <p class="sec-sub">Metrics computed on the held-out 20% test set. Higher R² = better. Lower MAE / RMSE = better.</p>
+  <div class="grid4" id="acc-cards" style="margin-bottom:24px">
+    <div class="acc-card"><p style="color:var(--text2)">Loading…</p></div>
+  </div>
+  <div class="card">
+    <h2 style="font-size:1rem;font-weight:600;margin-bottom:4px">Detailed Metrics Table</h2>
+    <p style="font-size:.82rem;color:var(--text2);margin-bottom:0">MAE and RMSE are in popularity points (out of 100).</p>
+    <div id="acc-table-wrap"></div>
+  </div>
+  <div class="card" style="margin-top:20px">
+    <h2 style="font-size:1rem;font-weight:600;margin-bottom:16px">R² Comparison Chart</h2>
+    <div id="acc-bars"></div>
+  </div>
+</div>
+
+<!-- HISTORY PAGE -->
+<div id="page-history" class="page">
+  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:24px">
+    <div>
+      <h1 class="sec-title">Prediction History</h1>
+      <p class="sec-sub" style="margin-bottom:0">Your recent predictions, stored locally in the browser.</p>
+    </div>
+    <button class="btn btn-outline" onclick="clearHistory()">✕ &nbsp;Clear All</button>
+  </div>
+  <div id="history-list"></div>
+</div>
+
+<script>
+const API = 'http://127.0.0.1:5000';
+
+const SLIDERS = [
+  {id:'danceability',    label:'Danceability',         min:0,    max:1,      step:.01,  val:.75},
+  {id:'energy',          label:'Energy',                min:0,    max:1,      step:.01,  val:.68},
+  {id:'valence',         label:'Valence (Positivity)',  min:0,    max:1,      step:.01,  val:.45},
+  {id:'acousticness',    label:'Acousticness',          min:0,    max:1,      step:.01,  val:.12},
+  {id:'instrumentalness',label:'Instrumentalness',      min:0,    max:1,      step:.01,  val:.05},
+  {id:'speechiness',     label:'Speechiness',           min:0,    max:1,      step:.01,  val:.08},
+  {id:'liveness',        label:'Liveness',              min:0,    max:1,      step:.01,  val:.22},
+  {id:'loudness',        label:'Loudness (dB)',          min:-60,  max:0,      step:.5,   val:-6.5},
+  {id:'tempo',           label:'Tempo (BPM)',            min:40,   max:240,    step:1,    val:120},
+  {id:'duration_ms',     label:'Duration (ms)',          min:30000,max:600000, step:1000, val:210000},
+];
+
+// Build sliders
+const sc = document.getElementById('sliders');
+SLIDERS.forEach(s => {
+  const div = document.createElement('div');
+  div.className = 'sg';
+  div.innerHTML = `
+    <div class="sl-head"><span>${s.label}</span><span class="sl-val" id="lbl-${s.id}">${s.val}</span></div>
+    <input type="range" id="f-${s.id}" min="${s.min}" max="${s.max}" step="${s.step}" value="${s.val}">`;
+  sc.appendChild(div);
+  div.querySelector('input').oninput = function() {
+    const v = parseFloat(this.value);
+    document.getElementById('lbl-' + s.id).textContent =
+      (s.id === 'tempo' || s.id === 'duration_ms') ? Math.round(v) : v.toFixed(2);
+  };
+});
+
+function nav(name) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('nav a').forEach(a => a.classList.remove('active'));
+  document.getElementById('page-' + name).classList.add('active');
+  document.getElementById('nav-' + name).classList.add('active');
+  if (name === 'models') loadMetrics();
+  if (name === 'history') renderHistory();
+  return false;
+}
+
+function setStatus(msg, type) {
+  const b = document.getElementById('status-bar');
+  b.style.display = msg ? 'block' : 'none';
+  b.className = type === 'err' ? 's-err' : 's-load';
+  b.textContent = msg;
+}
+
+async function runPrediction() {
+  const btn = document.getElementById('predict-btn');
+  btn.disabled = true; btn.textContent = '⏳  Analyzing…';
+  setStatus('Connecting to backend…', 'load');
+
+  const payload = {
+    genre: document.getElementById('f-genre').value,
+    key:   document.getElementById('f-key').value,
+    mode:  document.getElementById('f-mode').value,
+    time_signature: document.getElementById('f-time_signature').value,
+  };
+  SLIDERS.forEach(s => { payload[s.id] = parseFloat(document.getElementById('f-' + s.id).value); });
+
+  try {
+    const res = await fetch(API + '/api/predict', {
+      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload),
+    });
+    if (!res.ok) throw new Error('Server error ' + res.status);
+    showResult((await res.json()).predictions, payload);
+    setStatus('');
+  } catch(e) {
+    setStatus('⚠ Cannot connect to backend. Make sure app.py is running. — ' + e.message, 'err');
+  } finally {
+    btn.disabled = false; btn.innerHTML = '▶&nbsp; Predict Popularity';
+  }
+}
+
+function showResult(preds, input) {
+  const score = preds['Ensemble Average'];
+  document.getElementById('res-num').textContent = Math.round(score);
+  document.getElementById('res-bar').style.width = score + '%';
+  const badge = document.getElementById('res-badge');
+  if (score >= 65)      { badge.className='badge b-high'; badge.textContent='🔥 High Popularity'; }
+  else if (score >= 40) { badge.className='badge b-mid';  badge.textContent='📈 Moderate Popularity'; }
+  else                  { badge.className='badge b-low';  badge.textContent='📉 Low Popularity'; }
+
+  const rows = document.getElementById('model-rows');
+  rows.innerHTML = '';
+  ['Decision Tree','Gradient Boosting','XGBoost'].forEach(m => {
+    const v = preds[m];
+    rows.innerHTML += `<div class="mrow">
+      <div class="mrow-head"><span>${m}</span><span>${v}</span></div>
+      <div class="bar-bg"><div class="bar-fill" style="width:${v}%"></div></div>
+    </div>`;
+  });
+  document.getElementById('result-card').style.display = 'block';
+
+  const hist = JSON.parse(localStorage.getItem('ap_history') || '[]');
+  hist.unshift({date: new Date().toLocaleString(), score, preds, genre: input.genre, key: input.key});
+  if (hist.length > 50) hist.pop();
+  localStorage.setItem('ap_history', JSON.stringify(hist));
+}
+
+async function loadMetrics() {
+  document.getElementById('acc-cards').innerHTML = '<div class="acc-card"><p style="color:var(--text2)">Loading…</p></div>';
+  try {
+    const res = await fetch(API + '/api/metrics');
+    if (!res.ok) throw new Error('Server error ' + res.status);
+    renderAccuracy(await res.json());
+  } catch(e) {
+    document.getElementById('acc-cards').innerHTML =
+      `<div class="acc-card" style="grid-column:1/-1;color:var(--error)">
+        ⚠ Cannot load metrics. Make sure app.py is running.<br>
+        <span style="font-size:.8rem;color:var(--text2)">${e.message}</span>
+      </div>`;
+  }
+}
+
+function renderAccuracy(data) {
+  const colors = ['#1a6bbf','#1a7a3c','#b7860b','#7c3aed'];
+  const entries = Object.entries(data);
+  const bestR2 = Math.max(...entries.map(([,m]) => m.r2));
+
+  document.getElementById('acc-cards').innerHTML = entries.map(([name,m],i) => {
+    const isBest = m.r2 === bestR2;
+    return `<div class="acc-card" style="${isBest?'border-color:rgba(26,122,60,.5);background:#edfaf2':''}">
+      <div class="acc-r2" style="color:${colors[i%colors.length]}">${(m.r2*100).toFixed(1)}%</div>
+      <div style="font-size:.7rem;color:var(--text2);margin:2px 0 8px">R² Score</div>
+      <div class="acc-name">${name}</div>
+      <div class="acc-sub">MAE ${m.mae} &nbsp;|&nbsp; RMSE ${m.rmse}</div>
+      ${isBest?'<div style="margin-top:8px"><span class="pill pill-best">★ Best Model</span></div>':''}
+    </div>`;
+  }).join('');
+
+  document.getElementById('acc-table-wrap').innerHTML = `
+    <table class="acc-table">
+      <thead><tr><th>Model</th><th>R² Score</th><th>Accuracy %</th><th>MAE</th><th>RMSE</th><th>Rating</th></tr></thead>
+      <tbody>${entries.map(([name,m]) => {
+        const pct = (m.r2*100).toFixed(2);
+        const isBest = m.r2 === bestR2;
+        const rating = m.r2>=0.70?'🟢 Excellent':m.r2>=0.55?'🟡 Good':'🔴 Fair';
+        return `<tr>
+          <td style="font-weight:600">${name}</td>
+          <td class="mono" style="color:var(--accent)">${m.r2}</td>
+          <td class="mono" style="color:var(--primary);font-weight:700">${pct}%</td>
+          <td class="mono">${m.mae}</td>
+          <td class="mono">${m.rmse}</td>
+          <td>${rating}${isBest?' <span class="pill pill-best">Best</span>':''}</td>
+        </tr>`;
+      }).join('')}</tbody>
+    </table>`;
+
+  document.getElementById('acc-bars').innerHTML = entries.map(([name,m],i) => {
+    const pct = (m.r2*100).toFixed(1);
+    return `<div class="mrow">
+      <div class="mrow-head"><span>${name}</span><span style="color:${colors[i%colors.length]}">${pct}% R²</span></div>
+      <div class="bar-bg"><div class="bar-fill" style="width:${pct}%;background:${colors[i%colors.length]}"></div></div>
+    </div>`;
+  }).join('');
+}
+
+function renderHistory() {
+  const hist = JSON.parse(localStorage.getItem('ap_history') || '[]');
+  const list = document.getElementById('history-list');
+  if (!hist.length) {
+    list.innerHTML = '<div class="card" style="text-align:center;color:var(--text2);padding:40px">No predictions yet. Go to Predict to get started.</div>';
+    return;
+  }
+  list.innerHTML = hist.map(h => {
+    const cls = h.score>=65?'b-high':h.score>=40?'b-mid':'b-low';
+    const lbl = h.score>=65?'High':h.score>=40?'Moderate':'Low';
+    return `<div class="hist-item">
+      <div>
+        <div style="font-weight:600">${h.genre} &nbsp;·&nbsp; Key ${h.key}</div>
+        <div class="hist-meta">${h.date}</div>
+      </div>
+      <div style="text-align:right">
+        <div class="hist-score">${Math.round(h.score)}</div>
+        <span class="badge ${cls}">${lbl}</span>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function clearHistory() {
+  if (confirm('Clear all prediction history?')) {
+    localStorage.removeItem('ap_history');
+    renderHistory();
+  }
+}
+</script>
+</body>
+</html>
